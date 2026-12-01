@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI Markdown → Word Converter v59</title>
+<title>AI Markdown → Word Converter v62</title>
 
 <!-- MathJax renders LaTeX equations in the preview. -->
 <script>
@@ -173,7 +173,7 @@ textarea{
 
 <body>
 <div class="topbar">
-  <strong>AI Markdown → Word v59</strong>
+  <strong>AI Markdown → Word v62</strong>
   <button onclick="pasteFromClipboard()" class="secondary">Paste from Clipboard</button>
   <button onclick="convertMarkdown()">Convert</button>
   <button class="green" onclick="downloadWord()">Download Word</button>
@@ -258,7 +258,7 @@ $$ display equations $$
   <strong>Compatibility note:</strong> The converter preserves the pasted source as the authority. It can render supported Markdown and LaTeX, but it cannot recover equations or image bytes that the source clipboard did not include. If a result looks incomplete, compare it with the original source using <em>Copy Raw Source</em>.
   <br><br>
     <strong>Tip:</strong> Choose <strong>2 columns</strong> before downloading if you want a two-column study handout.
-    The preview automatically fits each paper page to the available screen width. The preview uses vertical scrolling only, so you can move through the document without dragging it left and right. Supports both desktop/raw Markdown and iOS/plain-text ChatGPT copies. ChatGPT-generated image links (including images.openai.com/static-rsc links) are inserted as images when the host permits loading; URLs with parentheses are parsed without truncation. The preview also tests ordinary external Markdown links as image sources. If a link actually returns an image, it is promoted to an embedded illustration; ordinary web pages remain clickable links. URLs are excluded from TeX detection, preventing false math warnings from link query strings. In iOS mode, recognizable unwrapped TeX lines and multiline cases/matrix environments are rendered as equations, headings are restored, and the Module map table is reconstructed when all cell text remains. The copy action can omit formula contents entirely; those missing contents cannot be recovered from the pasted text. Bare equation lines and common unwrapped function expressions are detected; standard, compact, and parenthesized fraction forms are normalized. Double-escaped delimiters and commands are normalized carefully; malformed fractions and unmatched scalable delimiters are repaired before MathJax rendering; matrix row separators are preserved. Hyperbolic commands \sech and \csch are defined. The Word export embeds rendered equations. Matrix answer-key repair inserts a missing operator only when the displayed numeric result proves the operation, and restores an omitted Ax=b equality when dimensions make it unambiguous.
+    The preview automatically fits each paper page to the available screen width. The preview uses vertical scrolling only, so you can move through the document without dragging it left and right. Supports desktop Markdown, iOS flattened text, and rich HTML clipboard content when the device provides it. ChatGPT-generated image links (including images.openai.com/static-rsc links) are inserted as images when the host permits loading; URLs with parentheses are parsed without truncation. The preview also tests ordinary external Markdown links as image sources. If a link actually returns an image, it is promoted to an embedded illustration; ordinary web pages remain clickable links. URLs are excluded from TeX detection, preventing false math warnings from link query strings. In iOS mode, recognizable unwrapped TeX lines and multiline cases/matrix environments are rendered as equations, headings are restored, and the Module map table is reconstructed when all cell text remains. The copy action can omit formula contents entirely; those missing contents cannot be recovered from the pasted text. Bare equation lines and common unwrapped function expressions are detected; standard, compact, and parenthesized fraction forms are normalized. Double-escaped delimiters and commands are normalized carefully; malformed fractions and unmatched scalable delimiters are repaired before MathJax rendering; matrix row separators are preserved. Hyperbolic commands \sech and \csch are defined. The Word export embeds rendered equations. Matrix answer-key repair inserts a missing operator only when the displayed numeric result proves the operation, and restores an omitted Ax=b equality when dimensions make it unambiguous.
   </div>
 </div>
 
@@ -286,6 +286,12 @@ let iosMissingContentLikely=false;
 function escapeHtml(s){
   return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
           .replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+}
+
+function normalizeEscapedMarkdownBold(s){
+  return String(s)
+    .replace(/\*\*\\\*\\\*([\s\S]*?)\\\*\\\*\*\*/g,'**$1**')
+    .replace(/\\\*\\\*([\s\S]*?)\\\*\\\*/g,'**$1**');
 }
 
 function decodeCopiedEntities(s){
@@ -664,7 +670,14 @@ function cleanAccidentalMathHeadingPrefix(prefix){
 }
 
 function normalizeBrokenDisplayBlocks(source){
-  const lines=String(source).replace(/\r\n?/g,'\n').split('\n');
+  const literalBlocks=[];
+  let safe=String(source).replace(/```[^\n]*\n[\s\S]*?```/g,block=>{
+    const id=literalBlocks.length;literalBlocks.push(block);return `@@LITERALBLOCK${id}@@`;
+  });
+  safe=safe.replace(/`[^`\n]*`/g,code=>{
+    const id=literalBlocks.length;literalBlocks.push(code);return `@@LITERALBLOCK${id}@@`;
+  });
+  const lines=safe.replace(/\r\n?/g,'\n').split('\n');
   const out=[];
   for(let i=0;i<lines.length;i++){
     let line=normalizeMath(lines[i]);
@@ -711,7 +724,106 @@ function normalizeBrokenDisplayBlocks(source){
     if(suffix) out.push(suffix);
     i=closeLine;
   }
-  return out.join('\n');
+  return out.join('\n').replace(/@@LITERALBLOCK(\d+)@@/g,(_,n)=>literalBlocks[Number(n)]||'');
+}
+
+
+function splitIOSFlattenedText(source){
+  const raw=String(source).replace(/\r\n?/g,'\n');
+  const newlineCount=(raw.match(/\n/g)||[]).length;
+  const separatorCount=(raw.match(/ {2,}/g)||[]).length;
+  const hasTeX=/\\(?:frac|dfrac|tfrac|lim|sqrt|boxed|begin|sin|cos|tan|ln|log|infty|text)\b/.test(raw);
+  if(newlineCount>3 || separatorCount<20 || !hasTeX) return raw;
+
+  let out='',braceDepth=0,environmentDepth=0;
+  for(let i=0;i<raw.length;){
+    if(raw[i]==='\\'){
+      const begin=raw.slice(i).match(/^\\begin\{([A-Za-z*]+)\}/);
+      const end=raw.slice(i).match(/^\\end\{([A-Za-z*]+)\}/);
+      if(begin){environmentDepth++;out+=begin[0];i+=begin[0].length;continue;}
+      if(end){environmentDepth=Math.max(0,environmentDepth-1);out+=end[0];i+=end[0].length;continue;}
+      out+=raw[i++];
+      if(i<raw.length && raw[i]==='\\'){out+=raw[i++];continue;}
+      while(i<raw.length && /[A-Za-z]/.test(raw[i])) out+=raw[i++];
+      continue;
+    }
+    const ch=raw[i];
+    if(ch==='{') braceDepth++;
+    else if(ch==='}') braceDepth=Math.max(0,braceDepth-1);
+
+    if(ch===' ' && raw[i+1]===' ' && braceDepth===0 && environmentDepth===0){
+      let j=i+2;
+      while(j<raw.length && raw[j]===' ') j++;
+      const left=out.trimEnd(), right=raw.slice(j).trimStart();
+      if(left && right){out=left+'\n\n';i=j;continue;}
+      out+=' ';i=j;continue;
+    }
+    out+=ch;i++;
+  }
+  return out.replace(/\n{3,}/g,'\n\n');
+}
+
+function htmlClipboardToMarkdown(html){
+  const doc=new DOMParser().parseFromString(String(html),'text/html');
+  const root=doc.body;
+  const texFromMath=(el)=>{
+    const annotation=el.querySelector?.('annotation[encoding*="tex" i]');
+    if(annotation && annotation.textContent.trim()) return annotation.textContent.trim();
+    for(const attr of ['data-tex','data-latex','aria-label','alt']){
+      const value=el.getAttribute?.(attr);
+      if(value && /\\|[_^=]/.test(value)) return value.trim();
+    }
+    const scripts=el.querySelectorAll?.('script[type*="math/tex"], script[type*="application/x-tex"]');
+    if(scripts?.length) return Array.from(scripts).map(x=>x.textContent.trim()).filter(Boolean).join(' ');
+    return '';
+  };
+  const mathSelector='mjx-container, .katex, .MathJax, math[display], math';
+  const walk=(node)=>{
+    if(node.nodeType===Node.TEXT_NODE) return node.nodeValue || '';
+    if(node.nodeType!==Node.ELEMENT_NODE) return '';
+    const el=node;
+    if(el.matches(mathSelector)){
+      const tex=texFromMath(el);
+      if(tex){
+        const isBlock=el.getAttribute('display')==='true' || el.getAttribute('display')==='block' ||
+          /display/.test(el.className?.toString()||'') ||
+          (el.tagName.toLowerCase()==='mjx-container' && el.getAttribute('display')==='true');
+        return isBlock ? '\n\n\\['+tex+'\\]\n\n' : '\\('+tex+'\\)';
+      }
+      return el.innerText || el.textContent || '';
+    }
+    const tag=el.tagName.toLowerCase();
+    if(['script','style','noscript','svg'].includes(tag)) return '';
+    if(tag==='br') return '\n';
+    if(tag==='img'){
+      const src=el.getAttribute('src')||'', alt=el.getAttribute('alt')||'Image';
+      return src ? `![${alt}](${src})` : `[${alt}]`;
+    }
+    if(tag==='table'){
+      const rows=Array.from(el.querySelectorAll('tr')).map(tr=>
+        '| '+Array.from(tr.children).map(c=>walk(c).replace(/\s+/g,' ').trim().replace(/\|/g,'\\|')).join(' | ')+' |'
+      );
+      if(rows.length>1) rows.splice(1,0,'| '+Array.from(el.querySelector('tr')?.children||[]).map(()=> '---').join(' | ')+' |');
+      return '\n\n'+rows.join('\n')+'\n\n';
+    }
+    if(tag==='li'){
+      const content=Array.from(el.childNodes).map(walk).join('').trim();
+      const parent=el.parentElement, ordered=parent?.tagName.toLowerCase()==='ol';
+      const index=Array.from(parent?.children||[]).indexOf(el)+1;
+      return (ordered?index+'. ':'- ')+content+'\n';
+    }
+    const inner=Array.from(el.childNodes).map(walk).join('');
+    if(/^h[1-6]$/.test(tag)) return '\n\n'+'#'.repeat(Number(tag[1]))+' '+inner.trim()+'\n\n';
+    if(tag==='strong'||tag==='b') return '**'+inner+'**';
+    if(tag==='em'||tag==='i') return '*'+inner+'*';
+    if(tag==='code') return '`'+inner+'`';
+    if(tag==='pre') return '\n\n```\n'+inner+'\n```\n\n';
+    if(tag==='blockquote') return '\n\n'+inner.split('\n').map(x=>'> '+x).join('\n')+'\n\n';
+    if(['p','div','section','article','ul','ol'].includes(tag)) return '\n\n'+inner.trim()+'\n\n';
+    if(tag==='td'||tag==='th') return inner.trim();
+    return inner;
+  };
+  return Array.from(root.childNodes).map(walk).join('').replace(/\n{3,}/g,'\n\n').trim();
 }
 
 function isIOSPlainTextCopy(source){
@@ -736,6 +848,9 @@ function restoreIOSPlainText(source){
     if(/^(Course overview|Learning outcomes|Module map|How to use this module|Course overview|Final mastery checklist|Mastery checklist|Comprehensive Review and Final Examination|Final examination answer key|Suggested examination conditions|Progress tracker|Integrated Formula Sheet|Common Mistakes and Corrections|Block Post-Assessment|Problem Set|Pressure Test|Final Examination Blueprint)$/i.test(x)) return 2;
     if(/^(Example\s+\d+|Worked example\s+\d+|Activity\s+\d+|Answer key\b|Selected solutions\b|Part\s+[A-EIVX]+\b|Level\s+[1-4]\b|Technique\s+[A-Z]:|UNIT\s+[\dIVX]+\b|Lesson\s+\d+\b)/i.test(x)) return 3;
     if(/^CALC101\s*[—–-]\s*Comprehensive/i.test(x)) return 1;
+    if(/^CALC102\s*[—–-]\s*Comprehensive/i.test(x)) return 1;
+    if(/^(MODULE OVERVIEW|ASSESSMENT ANSWER KEY|INTEGRATED FORMULA SHEET)$/i.test(x)) return 1;
+    if(/^(Primary forms|Secondary forms|Summary of transformations|Summary of derivative behavior|Relative extrema|Increasing and decreasing intervals|Final review)$/i.test(x)) return 3;
     return 0;
   };
   // Reconstruct the module-map table where iOS flattened its 3 columns into
@@ -757,6 +872,8 @@ function restoreIOSPlainText(source){
       lines.splice(mi+1,j-(mi+1),...table);
     }
   }
+  // iOS may retain the escape marker but remove the Markdown list structure.
+  lines=lines.map(line=>line.replace(/^([ \\t]*)\\\\\*\\s+/, '$1- '));
   // Restore headings while preserving every original word and math character.
   lines=lines.map(line=>{
     if(!line.trim() || /^\s{0,3}#{1,6}\s/.test(line)) return line;
@@ -785,6 +902,11 @@ function restoreIOSPlainText(source){
 // obvious standalone LaTeX lines and render them as equations automatically.
 function looksLikeBareLatex(line){
   const s=String(line).trim();
+  // Markdown emphasis is prose formatting, not an unwrapped math expression.
+  // Without this guard, a standalone label such as **20.** is mistaken for
+  // multiplication because the math detector sees the asterisks as operators.
+  if(/^\*\*[^*\n]+\*\*$/.test(s) || /^__[^_\n]+__$/.test(s) ||
+     /^\*[^*\n]+\*(?!\*)$/.test(s) || /^_[^_\n]+_(?!_)$/.test(s)) return false;
   if(!s || s.startsWith('#') || s.startsWith('>') || /^[-*+]\s/.test(s) || /^\d+[.)]\s/.test(s)) return false;
   if(/https?:\/\//i.test(s) || /\[[^\]]*\]\(https?:\/\//i.test(s)) return false;
   if(/(?:^|\s)[^\s]+\.(?:pdf|docx?|pptx?|xlsx?|html?|txt|csv)(?:\s|$)/i.test(s)) return false;
@@ -906,22 +1028,27 @@ function wrapBareTexExpressions(input){
 
 
 function protectUnclosedMathDelimiters(source){
-  // A malformed/open delimiter must not consume the rest of the document.
-  // Keep unmatched delimiter tokens visible as literal text.
-  return String(source).split('\n').map(line=>{
-    const pairs = [['\\[','\\]'], ['$$','$$'], ['\\(','\\)']];
-    let out=line;
+  const literals=[];
+  let safe=String(source).replace(/```[^\n]*\n[\s\S]*?```/g,block=>{
+    const id=literals.length;literals.push(block);return `@@PROTECTEDLITERAL${id}@@`;
+  });
+  safe=safe.replace(/`[^`\n]*`/g,code=>{
+    const id=literals.length;literals.push(code);return `@@PROTECTEDLITERAL${id}@@`;
+  });
+  const out=safe.split('\n').map(line=>{
+    let text=line;
+    const pairs=[['\\[','\\]'],['$$','$$'],['\\(','\\)']];
     for(const [open,close] of pairs){
-      const countOpen=(out.match(new RegExp(open.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g'))||[]).length;
-      const countClose=(out.match(new RegExp(close.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g'))||[]).length;
+      const countOpen=(text.match(new RegExp(open.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g'))||[]).length;
+      const countClose=(text.match(new RegExp(close.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g'))||[]).length;
       if(countOpen>countClose){
-        // Only escape the unmatched opening marker; retain all following text.
-        const at=out.lastIndexOf(open);
-        if(at>=0) out=out.slice(0,at)+'\\\\'+out.slice(at+1);
+        const at=text.lastIndexOf(open);
+        if(at>=0) text=text.slice(0,at)+'\\\\'+text.slice(at+1);
       }
     }
-    return out;
+    return text;
   }).join('\n');
+  return out.replace(/@@PROTECTEDLITERAL(\d+)@@/g,(_,n)=>literals[Number(n)]||'');
 }
 
 function preserveUnrecognizedMathCommands(tex){
@@ -934,6 +1061,10 @@ function preserveUnrecognizedMathCommands(tex){
 
 function inlineMarkdown(text){
   text=normalizeMath(text);
+  const inlineCode=[];
+  text=text.replace(/`([^`\\n]+)`/g,(_,code)=>{
+    const id=inlineCode.length; inlineCode.push(code); return `@@CODE${id}@@`;
+  });
   const math=[];
   function protect(re,type){
     text=text.replace(re,(_,x)=>{
@@ -958,6 +1089,11 @@ function inlineMarkdown(text){
   // Unescape Markdown punctuation in ordinary text, e.g. Q \\< K and 1\\. item.
   // Math has already been extracted, so valid TeX commands are not touched.
   text=text.replace(/\\([.!_<>])/g,'$1');
+  // Repair Markdown bold markers that arrive escaped by clipboard/export
+  // normalization. Handle both \*\*text\*\* and nested **\*\*text\*\***.
+  // This runs after math/code have been protected, so TeX and code are untouched.
+  text=text.replace(/\*\*\\\*\\\*([\s\S]*?)\\\*\\\*\*\*/g,'**$1**');
+  text=text.replace(/\\\*\\\*([\s\S]*?)\\\*\\\*/g,'**$1**');
   text=escapeHtml(text);
   // Parse Markdown links with support for one level of parentheses in URLs.
   // The older [^\\s)]+ pattern truncated URLs at the first ")" and broke some
@@ -982,6 +1118,7 @@ function inlineMarkdown(text){
   text=text.replace(/\\([.!_])/g,'$1');
 
   answerBlanks.forEach((_,i)=>{ text=text.replace(`@@BLANK${i}@@`, '<span class="answer-blank"></span>'); });
+  inlineCode.forEach((code,i)=>{ text=text.replace(`@@CODE${i}@@`, `<code>${escapeHtml(code)}</code>`); });
   math.forEach((m,i)=>{
     // Normalize escaped underscores and malformed copy/paste backslashes with
     // environment-aware handling so matrix row breaks remain intact.
@@ -1190,9 +1327,26 @@ function installImageUploadHandlers(){
     area.addEventListener('paste',async e=>{
       const items=Array.from(e.clipboardData?.items || []);
       const imageItems=items.filter(item=>item.kind==='file' && item.type.startsWith('image/'));
-      if(!imageItems.length) return;
-      e.preventDefault();
-      await handleImageFiles(imageItems.map(item=>item.getAsFile()).filter(Boolean));
+      if(imageItems.length){
+        e.preventDefault();
+        await handleImageFiles(imageItems.map(item=>item.getAsFile()).filter(Boolean));
+        return;
+      }
+      // Prefer rich HTML when the source clipboard supplies it. This can retain
+      // MathJax/KaTeX annotations, headings, lists, tables, and images that
+      // text/plain serialization may flatten or omit.
+      const rich=e.clipboardData?.getData('text/html') || '';
+      const plain=e.clipboardData?.getData('text/plain') || '';
+      if(rich && /<(?:mjx-container|math|table|h[1-6]|ul|ol|p)\b|katex|application\/x-tex|data-(?:tex|latex)/i.test(rich)){
+        const recovered=htmlClipboardToMarkdown(rich);
+        if(recovered && recovered.length>=Math.min(plain.length*.45,40)){
+          e.preventDefault();
+          const start=area.selectionStart ?? area.value.length;
+          const end=area.selectionEnd ?? start;
+          area.setRangeText(recovered,start,end,'end');
+          area.dispatchEvent(new Event('input',{bubbles:true}));
+        }
+      }
     });
     area.addEventListener('dragover',e=>{e.preventDefault();});
     area.addEventListener('drop',async e=>{
@@ -1215,17 +1369,20 @@ function replaceLocalImageMarkers(html){
 function convertMarkdown(){
   try {
   let source=decodeCopiedEntities(md.value).replace(/^(\s*\d+)\\\.(?=\s)/gm,'$1.');
+  // Detect and reflow the iOS one-line serialization before interpreting any
+  // literal delimiter examples in the module introduction as actual math.
+  plainIOSCopyMode=isIOSPlainTextCopy(source);
+  if(plainIOSCopyMode) source=splitIOSFlattenedText(source);
   source=protectUnclosedMathDelimiters(source);
   // Strip single trailing clipboard continuation slashes from prose lines; keep TeX row breaks.
   source=source.replace(/(?<!\\)\\[ \t]*(?=\r?\n|$)/g,'');
   source=normalizeBrokenDisplayBlocks(source);
-  plainIOSCopyMode=isIOSPlainTextCopy(source);
   if(plainIOSCopyMode) source=restoreIOSPlainText(source);
   const note=document.getElementById('compatNote');
   if(note){
     note.style.display=plainIOSCopyMode?'block':'none';
     note.textContent=plainIOSCopyMode
-      ? 'iOS/plain-text copy detected. This converter renders the LaTeX that remains in the clipboard and restores recognizable headings. Some displayed equations or table cells were omitted by the copy action itself and cannot be reconstructed automatically; for a fully complete document, use the desktop/raw-Markdown copy when available.'
+      ? 'iOS plain-text copy detected. Paragraphs, headings, lists, and remaining LaTeX are being reconstructed. This copy removed the original math delimiters and some inline formulas, and flattened table rows. Missing mathematical content cannot be recovered from this text alone. When available, paste the rich clipboard version; otherwise use the desktop/raw-Markdown copy for the complete source.'
       : '';
   }
   source=normalizeDiagnosticQuestionNumbers(source);
@@ -1250,6 +1407,16 @@ function convertMarkdown(){
     if(!line.trim()){i++;continue;}
 
     let normalized=normalizeMath(line).trim();
+    // Preserve fenced code blocks literally; do not run Markdown/LaTeX parsing
+    // on their contents.
+    if(/^```/.test(normalized)){
+      const language=normalized.slice(3).trim();
+      const code=[]; i++;
+      while(i<lines.length && !/^```\s*$/.test(lines[i].trim())){code.push(lines[i]);i++;}
+      if(i<lines.length)i++;
+      html+=`<pre class="source-code"><code>${escapeHtml(code.join('\n'))}</code></pre>`;
+      continue;
+    }
     // Render complete display equations as block elements, not as a div nested
     // inside a paragraph. This also handles equations reassembled from broken
     // multi-line clipboard delimiters by normalizeBrokenDisplayBlocks().
@@ -1328,6 +1495,10 @@ function convertMarkdown(){
 
     const t=tableAt(lines,i);
     if(t){html+=t.html;i=t.next;continue;}
+    if(plainIOSCopyMode && (line.match(/\t/g)||[]).length>=2){
+      html+=`<pre class="ios-tabular-fallback">${escapeHtml(line)}</pre>`;
+      i++;continue;
+    }
 
     if(/^\s*>/.test(line)){
       let q=[];
@@ -1477,7 +1648,26 @@ async function pasteFromClipboard(){
       setStatus('Clipboard reading is unavailable here. Tap the text area and use Paste from the keyboard menu.',false);
       return;
     }
-    const text=await navigator.clipboard.readText();
+    let text='';
+    // Clipboard.read() may expose rich HTML in browsers that support it.
+    // If unavailable or blocked, fall back to readText().
+    if(typeof navigator.clipboard.read==='function'){
+      try{
+        const items=await navigator.clipboard.read();
+        for(const item of items){
+          if(item.types?.includes('text/html')){
+            const blob=await item.getType('text/html');
+            const recovered=htmlClipboardToMarkdown(await blob.text());
+            if(recovered){text=recovered;break;}
+          }
+          if(!text && item.types?.includes('text/plain')){
+            const blob=await item.getType('text/plain');
+            text=await blob.text();
+          }
+        }
+      }catch(_){ text=''; }
+    }
+    if(!text) text=await navigator.clipboard.readText();
     if(!text){
       setStatus('Clipboard is empty or contains no text.',false);
       return;
@@ -1726,6 +1916,12 @@ async function copyForWord(){
 .converted-markdown-table{width:100%;border-collapse:collapse;table-layout:auto;max-width:100%}
 .converted-markdown-table th,.converted-markdown-table td{overflow-wrap:anywhere;vertical-align:top}
 .raw-math-fallback{font-family:Cambria Math,serif;white-space:pre-wrap}
+
+/* v60 iOS clipboard reconstruction; retained in v62 */
+.ios-tabular-fallback{white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4;font-family:Arial,sans-serif;font-size:9pt;line-height:1.35;background:#f8f9fa;border:1px solid #d9dde3;border-radius:4px;padding:7px 9px;margin:7px 0}
+
+/* v60 source-code preservation; retained in v62 */
+.source-code{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f7f8;border:1px solid #d9dde3;border-radius:5px;padding:9px 11px;font-family:Consolas,monospace;font-size:9pt;line-height:1.4;break-inside:avoid}
 </style>`;
   const html='<!DOCTYPE html><html><head>'+styles+'</head><body>'+root.innerHTML+'</body></html>';
   const plain=root.innerText;
