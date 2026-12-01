@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI Markdown → Word Converter v49</title>
+<title>AI Markdown → Word Converter v59</title>
 
 <!-- MathJax renders LaTeX equations in the preview. -->
 <script>
@@ -18,7 +18,18 @@ window.MathJax = {
     // and standalone equations such as \sech^2(x) and \csch x render correctly.
     macros: {
       sech: '\\operatorname{sech}',
-      csch: '\\operatorname{csch}'
+      csch: '\\operatorname{csch}',
+      rank: '\\operatorname{rank}',
+      nullity: '\\operatorname{nullity}',
+      Span: '\\operatorname{Span}',
+      span: '\\operatorname{span}',
+      ker: '\\operatorname{ker}',
+      dim: '\\operatorname{dim}',
+      tr: '\\operatorname{tr}',
+      diag: '\\operatorname{diag}',
+      argmax: '\\operatorname{argmax}',
+      argmin: '\\operatorname{argmin}',
+      variance: '\\operatorname{Var}'
     }
   },
   svg: { fontCache: 'global' }
@@ -52,17 +63,35 @@ label{font-size:13px;font-weight:700;color:#4d5156}
 .layout{display:grid;grid-template-columns:minmax(360px,1fr) minmax(420px,1.2fr);gap:16px}
 .panel{background:#fff;border:1px solid #d9dde3;border-radius:10px;overflow:hidden}
 .panel-title{padding:11px 14px;font-weight:700;border-bottom:1px solid #e1e4e8}
+.preview-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.zoom-controls{display:flex;align-items:center;gap:6px}
+button.zoom-button{min-width:36px;padding:6px 11px;font-size:19px;line-height:1}
+button.zoom-reset{padding:7px 10px;font-size:12px}
+.zoom-level{min-width:42px;text-align:center;font-size:12px;color:#5f6368;font-weight:600}
+body.read-mode .app{max-width:none;padding:8px}
+body.read-mode .topbar{display:none!important}
+body.read-mode .layout{display:block!important}
+body.read-mode .layout > section:first-child{display:none!important}
+body.read-mode .layout > section:last-child{width:100%;max-width:none}
+body.read-mode .preview-wrap{height:calc(100vh - 76px);min-height:320px;max-height:none}
+body.read-mode .preview-toolbar{position:sticky;top:0;z-index:5;background:#fff}
+body.read-mode .help{display:none}
+
+
 textarea{
   width:100%;height:calc(100vh - 150px);min-height:500px;resize:vertical;
   border:0;outline:0;padding:18px;font:14px/1.6 Consolas,"Courier New",monospace
 }
-.preview-wrap{padding:18px;background:#eef1f5;height:calc(100vh - 150px);min-height:420px;max-height:calc(100vh - 150px);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;position:relative;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch}
-.preview-pages{display:flex;flex-direction:column;align-items:center;gap:18px;min-width:max-content;width:max-content;min-height:100%;margin:0 auto}
+.preview-wrap{padding:12px;background:#eef1f5;height:calc(100vh - 150px);min-height:420px;max-height:calc(100vh - 150px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable;position:relative;touch-action:pan-y;-webkit-overflow-scrolling:touch;container-type:inline-size}
+.preview-pages{display:flex;flex-direction:column;align-items:center;gap:0;width:100%;min-width:0;min-height:100%;margin:0 auto;overflow:visible}
+.page-frame{position:relative;display:block;flex:0 0 auto;box-sizing:border-box;margin:0 auto 14px auto;overflow:visible;max-width:none}
 .page{
   --body-size:10.5pt;
   --line-spacing:1.5;
-  box-sizing:border-box;width:8.27in;height:11.69in;margin:0 auto;background:#fff;
-  padding:.65in .7in;box-shadow:0 2px 12px rgba(0,0,0,.10);
+  --preview-scale:1;
+  box-sizing:border-box;width:auto;max-width:none;height:auto;aspect-ratio:auto;margin:0 auto;background:#fff;
+  padding:.65in .7in;
+  box-shadow:0 2px 12px rgba(0,0,0,.10);
   display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:.35in;
   overflow:hidden;flex:0 0 auto;min-width:0;
 }
@@ -106,29 +135,46 @@ textarea{
 @media(max-width:950px){
   .layout{grid-template-columns:minmax(0,1fr)}
   textarea{height:420px;min-height:320px}
-  .preview-wrap{height:72vh;min-height:420px;max-height:72vh;overflow:auto;padding:12px}
-  .preview-pages{margin-left:0;margin-right:0}
+  .preview-wrap{height:72vh;min-height:420px;max-height:72vh;overflow-y:auto;overflow-x:hidden;padding:12px;touch-action:pan-y}
+  .preview-toolbar{align-items:flex-start}.zoom-controls{margin-left:auto;flex-wrap:wrap}
+  .preview-pages{margin-left:0;margin-right:0;width:100%;min-width:0;align-items:center;overflow:visible}
 }
 @media print{
   @page{size:auto;margin:0}
-  .topbar,.panel-title,textarea,.help{display:none!important}
-  html,body{background:#fff!important;margin:0!important;padding:0!important}
-  .app{padding:0!important;margin:0!important;max-width:none!important}
-  .layout{display:block!important}
-  .panel{border:0!important}
-  .preview-wrap{padding:0!important;background:#fff!important;overflow:visible!important;height:auto!important;max-height:none!important;min-height:0!important}
-  .preview-pages{display:block!important;width:100%!important}
-  .page{box-shadow:none!important;margin:0!important;break-after:page;page-break-after:always;width:var(--print-w)!important;height:var(--print-h)!important;overflow:hidden!important;grid-template-rows:minmax(0,1fr)!important}
-  .page:last-child{break-after:auto;page-break-after:auto}
+  html,body{background:#fff!important;margin:0!important;padding:0!important;width:auto!important}
+  .topbar,.panel-title,textarea,.help,.image-upload-hint{display:none!important}
+  .app{padding:0!important;margin:0!important;max-width:none!important;width:auto!important}
+  .layout{display:block!important;margin:0!important;padding:0!important}
+  .panel{border:0!important;margin:0!important;padding:0!important;overflow:visible!important}
+  .preview-wrap{display:block!important;padding:0!important;margin:0!important;background:#fff!important;overflow:visible!important;height:auto!important;max-height:none!important;min-height:0!important}
+  .preview-pages{display:block!important;width:auto!important;min-width:0!important;min-height:0!important;margin:0!important}
+  .page-frame{display:block!important;width:auto!important;height:auto!important;margin:0!important;overflow:visible!important;break-after:page!important;page-break-after:always!important}
+  .page-frame:last-child{break-after:auto!important;page-break-after:auto!important}
+  .page{
+    transform:none!important;margin:0!important;position:relative!important;
+    box-sizing:border-box!important;display:grid!important;
+    width:var(--print-w)!important;height:var(--print-h)!important;
+    min-height:var(--print-h)!important;max-height:none!important;
+    margin:0!important;padding:.65in .7in!important;
+    box-shadow:none!important;overflow:visible!important;
+    break-inside:avoid!important;page-break-inside:avoid!important;
+    break-after:auto!important;page-break-after:auto!important;
+    grid-template-rows:minmax(0,1fr)!important;
+  }
+  .page:last-child{break-after:auto!important;page-break-after:auto!important}
+  .page-column{height:auto!important;min-height:0!important;overflow:visible!important;align-self:start!important}
   .page.col2{grid-template-columns:repeat(2,minmax(0,1fr))!important}
   .page.col3{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  .page img{break-inside:avoid!important}
+  .page table,.page blockquote,.math-display{break-inside:avoid!important;page-break-inside:avoid!important}
 }
 </style>
 </head>
 
 <body>
 <div class="topbar">
-  <strong>AI Markdown → Word v49</strong>
+  <strong>AI Markdown → Word v59</strong>
+  <button onclick="pasteFromClipboard()" class="secondary">Paste from Clipboard</button>
   <button onclick="convertMarkdown()">Convert</button>
   <button class="green" onclick="downloadWord()">Download Word</button>
   <button class="secondary" onclick="copyForWord()">Copy for Word</button>
@@ -190,7 +236,16 @@ $$ display equations $$
     </section>
 
     <section class="panel">
-      <div class="panel-title">Live Word-Style Preview</div>
+      <div class="panel-title preview-toolbar">
+        <strong>Live Word-Style Preview</strong>
+        <div class="zoom-controls" aria-label="Preview zoom controls">
+          <button type="button" class="secondary zoom-button" onclick="changePreviewZoom(-0.1)" aria-label="Zoom out">−</button>
+          <span id="zoomLevel" class="zoom-level">Fit</span>
+          <button type="button" class="secondary zoom-button" onclick="changePreviewZoom(0.1)" aria-label="Zoom in">+</button>
+          <button type="button" class="secondary zoom-reset" onclick="resetPreviewZoom()">Fit</button>
+          <button type="button" class="secondary zoom-reset" id="readModeButton" onclick="toggleReadMode()">Read Mode</button>
+        </div>
+      </div>
       <div id="compatNote" class="compat-note" aria-live="polite"></div>
       <div class="preview-wrap">
         <main id="preview" class="preview-pages">
@@ -200,8 +255,10 @@ $$ display equations $$
     </section>
   </div>
   <div class="help">
+  <strong>Compatibility note:</strong> The converter preserves the pasted source as the authority. It can render supported Markdown and LaTeX, but it cannot recover equations or image bytes that the source clipboard did not include. If a result looks incomplete, compare it with the original source using <em>Copy Raw Source</em>.
+  <br><br>
     <strong>Tip:</strong> Choose <strong>2 columns</strong> before downloading if you want a two-column study handout.
-    The preview pane is a dedicated, touch-scrollable area with its own vertical and horizontal scrollbars, so you can move through the paper stack without scrolling the whole webpage. Long equations and wide tables can scroll horizontally instead of being clipped. Supports both desktop/raw Markdown and iOS/plain-text ChatGPT copies. ChatGPT-generated image links (including images.openai.com/static-rsc links) are inserted as images when the host permits loading; URLs with parentheses are parsed without truncation. The preview also tests ordinary external Markdown links as image sources. If a link actually returns an image, it is promoted to an embedded illustration; ordinary web pages remain clickable links. URLs are excluded from TeX detection, preventing false math warnings from link query strings. In iOS mode, recognizable unwrapped TeX lines and multiline cases/matrix environments are rendered as equations, headings are restored, and the Module map table is reconstructed when all cell text remains. The copy action can omit formula contents entirely; those missing contents cannot be recovered from the pasted text. Bare equation lines such as \lim..., \frac..., and lines ending in \boxed{...} are detected and rendered. Double-escaped delimiters and commands are normalized carefully; malformed fractions and unmatched scalable delimiters are repaired before MathJax rendering; matrix row separators are preserved. Hyperbolic commands \sech and \csch are defined. The Word export embeds rendered equations. Matrix answer-key repair inserts a missing operator only when the displayed numeric result proves the operation, and restores an omitted Ax=b equality when dimensions make it unambiguous.
+    The preview automatically fits each paper page to the available screen width. The preview uses vertical scrolling only, so you can move through the document without dragging it left and right. Supports both desktop/raw Markdown and iOS/plain-text ChatGPT copies. ChatGPT-generated image links (including images.openai.com/static-rsc links) are inserted as images when the host permits loading; URLs with parentheses are parsed without truncation. The preview also tests ordinary external Markdown links as image sources. If a link actually returns an image, it is promoted to an embedded illustration; ordinary web pages remain clickable links. URLs are excluded from TeX detection, preventing false math warnings from link query strings. In iOS mode, recognizable unwrapped TeX lines and multiline cases/matrix environments are rendered as equations, headings are restored, and the Module map table is reconstructed when all cell text remains. The copy action can omit formula contents entirely; those missing contents cannot be recovered from the pasted text. Bare equation lines and common unwrapped function expressions are detected; standard, compact, and parenthesized fraction forms are normalized. Double-escaped delimiters and commands are normalized carefully; malformed fractions and unmatched scalable delimiters are repaired before MathJax rendering; matrix row separators are preserved. Hyperbolic commands \sech and \csch are defined. The Word export embeds rendered equations. Matrix answer-key repair inserts a missing operator only when the displayed numeric result proves the operation, and restores an omitted Ax=b equality when dimensions make it unambiguous.
   </div>
 </div>
 
@@ -221,6 +278,7 @@ const PAPER_SIZES={
 };
 let currentSpacing=1.5;
 let currentTextSize=10.5;
+let previewZoom=1;
 let renderedHTML='';
 let plainIOSCopyMode=false;
 let iosMissingContentLikely=false;
@@ -442,11 +500,24 @@ function repairBrokenMatrixOperators(tex){
   return s;
 }
 
+function fractionSourceFallback(tex){
+  const raw=String(tex);
+  // Detect incomplete \frac-like commands without changing valid TeX.
+  if(/\\(?:dfrac|tfrac|frac)\s*(?:\{[^{}]*\})?\s*(?:\{\s*\})?\s*$/.test(raw) ||
+     /\\(?:dfrac|tfrac|frac)\s*\{\s*[^{}]*\s*\}\s*(?!\{)/.test(raw)){
+    return `<span class="raw-math-fallback">${escapeHtml(raw)}</span>`;
+  }
+  return null;
+}
+
 function normalizeTex(tex){
   // Repair two well-defined matrix cases before stripping copied Markdown
   // hashes: numeric answer keys with an omitted operator, and Ax=b expressions
   // where the equality vanished in iOS clipboard text.
   let s=repairBrokenMatrixOperators(String(tex));
+  // ChatGPT/iOS sometimes copies \boxed5 instead of the required \boxed{5}.
+  // Restore the braces for a single numeric or alphabetic result.
+  s=s.replace(/\\boxed\s*([+-]?(?:\d+(?:\.\d+)?|[A-Za-z]))(?![A-Za-z0-9])/g, '\\boxed{$1}');
   // A bare # is Markdown heading syntax, not valid ordinary LaTeX math. Some
   // iOS clipboard copies insert heading markers in the middle of formulas or
   // immediately after a matrix row break (for example, \\# Calculate). Remove
@@ -491,36 +562,73 @@ function normalizeTex(tex){
   s=s.replace(/([A-Za-z])_([A-Za-z0-9]+)(\^[A-Za-z0-9])_\{([^{}]+)\}/g, '$1_{$2,$4}$3');
   s=s.replace(/([A-Za-z\]\)])_([A-Za-z0-9]+)_([A-Za-z0-9]+)/g, '$1_{$2,$3}');
 
-  // Repair incomplete \frac commands only when an argument is genuinely absent.
-  // Compact valid TeX such as \frac3x is allowed and is deliberately preserved.
-  const fracCommands=[...s.matchAll(/\\(dfrac|tfrac|frac)\b/g)].reverse();
-  for(const m of fracCommands){
-    const start=m.index, after=start+m[0].length;
-    function argumentEnd(pos){
-      while(pos<s.length && /\s/.test(s[pos])) pos++;
-      if(pos>=s.length) return -1;
-      if(s[pos]==='{'){
-        let depth=0, escaped=false;
-        for(let k=pos;k<s.length;k++){
-          if(s[k]==='\\' && !escaped){escaped=true;continue;}
-          if(s[k]==='{' && !escaped) depth++;
-          else if(s[k]==='}' && !escaped){depth--;if(depth===0)return k+1;}
-          escaped=false;
+  // Normalize fraction arguments without silently changing \frac into the
+  // ordinary word "frac". Accept standard TeX, compact TeX (\frac12), and
+  // clipboard variants using grouped parentheses (\frac(x^2)(x+1)).
+  function readTeXArgument(source,pos){
+    while(pos<source.length && /\s/.test(source[pos])) pos++;
+    if(pos>=source.length) return null;
+    const start=pos, opener=source[pos];
+    const closeFor={'{':'}','(':')','[':']'};
+    if(closeFor[opener]){
+      const stack=[closeFor[opener]];
+      let escaped=false;
+      for(let k=pos+1;k<source.length;k++){
+        const ch=source[k];
+        if(ch==='\\' && !escaped){escaped=true;continue;}
+        if(!escaped && closeFor[ch]) stack.push(closeFor[ch]);
+        else if(!escaped && (ch==='}'||ch===')'||ch===']')){
+          if(stack[stack.length-1]===ch) stack.pop();
+          if(!stack.length){
+            const raw=source.slice(start+1,k);
+            return {start,end:k+1,body:opener==='{'?raw:opener+raw+ch};
+          }
         }
-        return -1;
+        escaped=false;
       }
-      if(s[pos]==='\\'){
-        let k=pos+1;if(k>=s.length)return -1;
-        if(/[A-Za-z]/.test(s[k])){while(k<s.length && /[A-Za-z]/.test(s[k]))k++;return k;}
-        return k+1;
-      }
-      return /[A-Za-z0-9.+-]/.test(s[pos]) ? pos+1 : -1;
+      return null;
     }
-    const numeratorEnd=argumentEnd(after);
-    const denominatorEnd=numeratorEnd<0 ? -1 : argumentEnd(numeratorEnd);
-    if(numeratorEnd<0 || denominatorEnd<0) s=s.slice(0,start)+'\\operatorname{frac}'+s.slice(after);
+    if(opener==='\\'){
+      let k=pos+1;
+      if(k>=source.length) return null;
+      if(/[A-Za-z]/.test(source[k])){while(k<source.length&&/[A-Za-z]/.test(source[k]))k++;}
+      else k++;
+      return {start,end:k,body:source.slice(start,k)};
+    }
+    if(/[+-]/.test(opener) && /\d/.test(source[pos+1]||'')){
+      // Treat a sign and its immediately following digit as one useful compact
+      // argument; otherwise TeX's unbraced arguments are single tokens.
+      return {start,end:pos+2,body:source.slice(start,pos+2)};
+    }
+    if(/\d/.test(opener)){
+      return {start,end:pos+1,body:opener};
+    }
+    if(/[A-Za-z]/.test(opener)) return {start,end:pos+1,body:opener};
+    return null;
   }
 
+  const fractionMatches=[...s.matchAll(/\\(?:dfrac|tfrac|frac)(?![A-Za-z])/g)].reverse();
+  for(const match of fractionMatches){
+    const command=match[0], start=match.index;
+    const first=readTeXArgument(s,start+command.length);
+    if(!first) continue;
+    let secondStart=first.end;
+    while(secondStart<s.length&&/\s/.test(s[secondStart]))secondStart++;
+    if(s[secondStart]==='/'){
+      secondStart++;
+      while(secondStart<s.length&&/\s/.test(s[secondStart]))secondStart++;
+    }
+    const second=readTeXArgument(s,secondStart);
+    if(!second){
+      const replacement='\\text{[incomplete fraction]}';
+      s=s.slice(0,start)+replacement+s.slice(first.end);
+      continue;
+    }
+    s=s.slice(0,start)+'\\'+command.slice(1)+'{'+first.body+'}{'+second.body+'}'+s.slice(second.end);
+  }
+
+  // Accept a parenthesized argument for square roots copied from plain text.
+  s=s.replace(/\\sqrt\s*\(([^()]+)\)/g,'\\sqrt{$1}');
   // Repair brace delimiters damaged by iOS/Markdown clipboard escaping.
   // Valid TeX requires \left\{ and \right\}; copies sometimes contain
   // \left\\{, \right\\}, or omit the escape before the brace entirely.
@@ -677,24 +785,30 @@ function restoreIOSPlainText(source){
 // obvious standalone LaTeX lines and render them as equations automatically.
 function looksLikeBareLatex(line){
   const s=String(line).trim();
-  // URLs frequently contain underscores and equals signs (e.g. utm_source=...).
-  // Those are ordinary link text, not TeX subscripts or equations.
-  if(/https?:\/\//i.test(s) || /\[[^\]]*\]\(https?:\/\//i.test(s)) return false;
   if(!s || s.startsWith('#') || s.startsWith('>') || /^[-*+]\s/.test(s) || /^\d+[.)]\s/.test(s)) return false;
+  if(/https?:\/\//i.test(s) || /\[[^\]]*\]\(https?:\/\//i.test(s)) return false;
   if(/(?:^|\s)[^\s]+\.(?:pdf|docx?|pptx?|xlsx?|html?|txt|csv)(?:\s|$)/i.test(s)) return false;
   if(s.includes('\\[') || s.includes('\\]') || s.includes('\\(') || s.includes('\\)') || s.includes('$$') || /(?<!\\)\$/.test(s)) return false;
-  if(/^\\begin\{(?:cases|aligned|align|gathered|matrix|pmatrix|bmatrix|Bmatrix|vmatrix|Vmatrix|array|split)\}/.test(s)) return true;
-  const commandLine=/^(?:[=+\-*/()]\s*)?(?:\\)?(?:lim|frac|dfrac|tfrac|sqrt|boxed|begin|sum|int|sin|cos|tan|cot|sec|csc|sinh|cosh|tanh|coth|sech|csch|ln|log|exp|left|right|mathrm|mathbf|mathbb|text|displaystyle|partial|infty|pi|theta|alpha|beta|gamma|Delta|Rightarrow|to|cdot|times|leq|geq|neq|approx|in|notin|overline|underline)\b/.test(s);
-  const hasTexCommand=/(?:^|[^A-Za-z])\\?(?:boxed|frac|dfrac|tfrac|sqrt|lim|begin|sin|cos|tan|cot|sec|csc|sinh|cosh|tanh|coth|sech|csch|ln|log|mathrm|mathbf|mathbb|text|infty|pi|theta|alpha|beta|gamma|Delta|Rightarrow|cdot|times|leq|geq|neq|approx|underline|hspace|operatorname)\b/.test(s);
-  const equationShape=/[=+*/^_{}]|\\(?:to|rightarrow|infty)/.test(s);
-  const compactEquation=/^(?:=\s*)?[-+]?\s*(?:\d+(?:\.\d+)?|[A-Za-z])(?:[A-Za-z0-9\s().,+\-*/=^_{}|<>≤≥√∞°\\]|\\boxed\{[^{}]*\}){0,180}\.?$/.test(s) && /[=^_]/.test(s);
-  if(compactEquation && !/[A-Za-z]{3,}\s+[A-Za-z]{3,}/.test(s)) return true;
-  if(commandLine) return true;
-  if(hasTexCommand && equationShape && (!/[A-Za-z]{3,}\s+[A-Za-z]{3,}/.test(s) || /^\s*=/.test(s))) return true;
-  if(/\^\{[^}]+\}|_\{[^}]+\}|\^[A-Za-z0-9]|_[A-Za-z0-9]/.test(s) && /[=+*/()]/.test(s) && !/[A-Za-z]{3,}\s+[A-Za-z]{3,}/.test(s)) return true;
-  return false;
-}
 
+  const names='lim|limsup|liminf|frac|dfrac|tfrac|sqrt|boxed|begin|sum|prod|int|oint|sin|cos|tan|cot|sec|csc|arcsin|arccos|arctan|sinh|cosh|tanh|coth|sech|csch|ln|log|exp|left|right|mathrm|mathbf|mathit|mathbb|mathcal|boldsymbol|text|displaystyle|partial|nabla|infty|pi|theta|alpha|beta|gamma|delta|Delta|omega|lambda|mu|sigma|phi|psi|rho|tau|to|rightarrow|leftarrow|Rightarrow|mapsto|cdot|times|div|leq|geq|neq|approx|equiv|in|notin|subset|subseteq|supset|cup|cap|forall|exists|overline|underline|overbrace|underbrace|operatorname|rank|nullity|Span|span|ker|dim|det|diag|tr|argmax|argmin';
+  const commandStart=new RegExp('^(?:[=+\\-*/()]\\s*)?(?:\\\\)?(?:'+names+')(?![A-Za-z])');
+  if(commandStart.test(s)) return true;
+  if(/^\\begin\{(?:cases|aligned|align|gathered|matrix|pmatrix|bmatrix|Bmatrix|vmatrix|Vmatrix|array|split)\}/.test(s)) return true;
+
+  if(/^(?:[A-Za-z](?:_\{?[\w,]+\}?|')?\s*\([^()\n]*\)|d[A-Za-z]\s*\/\s*d[A-Za-z]|\\?[A-Za-z]{2,}\s*\([^()\n]*\))\s*(?:=|:=|≈|≠|≤|≥|<|>)/.test(s)) return true;
+  if(/^(?:sin|cos|tan|cot|sec|csc|arcsin|arccos|arctan|sinh|cosh|tanh|ln|log|exp|det|rank|dim|trace)\b/i.test(s) && /[A-Za-z0-9(]/.test(s)) return true;
+
+  const allowed=/^[A-Za-z0-9\s\\{}()[\],.+\-*/^_=<>|:&;≤≥≠≈∞∫∑√πθαβγΔλμσφψρτ°→←↔]+$/u;
+  if(!allowed.test(s)) return false;
+  const hasRelation=/[=<>≤≥≠≈→←↔]/.test(s);
+  const hasOperation=/[+*/^_]/.test(s);
+  const hasFunctionCall=/[A-Za-z]\s*\([^()\n]*\)/.test(s);
+  const identifiers=(s.match(/[A-Za-z]+/g)||[]);
+  const known=new Set(['sin','cos','tan','cot','sec','csc','asin','acos','atan','arcsin','arccos','arctan','sinh','cosh','tanh','ln','log','exp','lim','max','min','det','rank','dim','ker','span','tr','diag','mod','gcd','lcm','e','i','pi','infty','theta','alpha','beta','gamma','delta','lambda','mu','sigma','phi','psi','rho','tau','dx','dy','du','dv','dt','dr','grad','div','curl','Var','Cov']);
+  const proseLike=identifiers.some(word=>word.length>2&&!known.has(word));
+  if(proseLike && !hasFunctionCall) return false;
+  return (hasRelation || hasOperation || hasFunctionCall) && (identifiers.length>0 || /\d/.test(s));
+}
 function bareLatexHtml(line){
   let tex=normalizeTex(String(line).trim());
   // A frequent iOS clipboard artefact glues a boxed result to the preceding term.
@@ -724,6 +838,100 @@ function isLikelyImageUrl(url){
   }catch(e){ return false; }
 }
 
+
+function wrapBareTexExpressions(input){
+  const names=new Set(('lim limsup liminf frac dfrac tfrac sqrt sin cos tan cot sec csc arcsin arccos arctan sinh cosh tanh coth sech csch ln log exp operatorname mathrm mathbf mathit mathbb mathcal boldsymbol text partial nabla infty pi theta alpha beta gamma delta Delta omega lambda mu sigma phi psi rho tau sum prod int oint det rank nullity Span span ker dim diag tr argmax argmin cdot times div leq geq neq approx equiv to rightarrow leftarrow mapsto overline underline').split(/\s+/));
+  const stopWords=new Set(['as','when','where','then','thus','because','which','that','with','from','into','for','and','but','while','approaches','approach','equals']);
+  const s=String(input), commandRx=/\\([A-Za-z]+)(?![A-Za-z])/g;
+  let out='',cursor=0,match;
+  while((match=commandRx.exec(s))){
+    if(!names.has(match[1])) continue;
+    const start=match.index, before=s.slice(0,start);
+    const lastOpen=Math.max(before.lastIndexOf('\\('),before.lastIndexOf('\\['),before.lastIndexOf('$$'));
+    const lastClose=Math.max(before.lastIndexOf('\\)'),before.lastIndexOf('\\]'),before.lastIndexOf('$$'));
+    if(lastOpen>lastClose) continue;
+
+    let i=commandRx.lastIndex, stack=[], lastGood=i, hasMathShape=false;
+    while(i<s.length){
+      const ch=s[i];
+      if(ch==='\\'){
+        if(i+1>=s.length) break;
+        if(/[A-Za-z]/.test(s[i+1])){
+          let j=i+2;while(j<s.length&&/[A-Za-z]/.test(s[j]))j++;
+          const word=s.slice(i+1,j);
+          if(!names.has(word) && word.length>2 && stack.length===0) break;
+          i=j;lastGood=i;hasMathShape=true;continue;
+        }
+        i+=2;lastGood=i;hasMathShape=true;continue;
+      }
+      if(/\s/.test(ch)){
+        let j=i;while(j<s.length&&/\s/.test(s[j]))j++;
+        if(j>=s.length) break;
+        const next=s[j];
+        if(/[+\-*/=<>^_]/.test(next) || '{(['.includes(next) || /\\|\d/.test(next)){i=j;continue;}
+        if(/[A-Za-z]/.test(next)){
+          let k=j+1;while(k<s.length&&/[A-Za-z]/.test(s[k]))k++;
+          const word=s.slice(j,k);
+          if(stack.length||word.length<=2||names.has(word)){i=j;continue;}
+          if(stopWords.has(word.toLowerCase())||word.length>2) break;
+        }
+        break;
+      }
+      if(stack.length===0 && /[!?;]/.test(ch)) break;
+      if(ch==='.' && stack.length===0 && !(/\d/.test(s[i-1]||'')&&/\d/.test(s[i+1]||''))) break;
+      if(ch===',' && stack.length===0) break;
+      if(ch==='{'){stack.push('}');hasMathShape=true;i++;lastGood=i;continue;}
+      if(ch==='('){stack.push(')');hasMathShape=true;i++;lastGood=i;continue;}
+      if(ch==='['){stack.push(']');hasMathShape=true;i++;lastGood=i;continue;}
+      if(ch==='}'||ch===')'||ch===']'){
+        if(stack[stack.length-1]===ch) stack.pop();
+        else if(!stack.length) break;
+        i++;lastGood=i;continue;
+      }
+      if(/[=+*/^_<>]/.test(ch)) hasMathShape=true;
+      if(/[A-Za-z0-9]/.test(ch)||/[=+*/^_<>|:&]/.test(ch)||/[()[\]{}]/.test(ch)||ch===' '){
+        i++;lastGood=i;continue;
+      }
+      break;
+    }
+    const end=Math.max(commandRx.lastIndex,lastGood);
+    const candidate=s.slice(start,end).trim();
+    if(!candidate||!hasMathShape) continue;
+    out+=s.slice(cursor,start)+'\\('+candidate+'\\)';
+    cursor=end;
+    commandRx.lastIndex=end;
+  }
+  return out+s.slice(cursor);
+}
+
+
+function protectUnclosedMathDelimiters(source){
+  // A malformed/open delimiter must not consume the rest of the document.
+  // Keep unmatched delimiter tokens visible as literal text.
+  return String(source).split('\n').map(line=>{
+    const pairs = [['\\[','\\]'], ['$$','$$'], ['\\(','\\)']];
+    let out=line;
+    for(const [open,close] of pairs){
+      const countOpen=(out.match(new RegExp(open.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g'))||[]).length;
+      const countClose=(out.match(new RegExp(close.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g'))||[]).length;
+      if(countOpen>countClose){
+        // Only escape the unmatched opening marker; retain all following text.
+        const at=out.lastIndexOf(open);
+        if(at>=0) out=out.slice(0,at)+'\\\\'+out.slice(at+1);
+      }
+    }
+    return out;
+  }).join('\n');
+}
+
+function preserveUnrecognizedMathCommands(tex){
+  // MathJax's noerrors package keeps unknown commands visible instead of blanking
+  // a formula. This pass only normalizes common clipboard spelling variants.
+  return String(tex).replace(/\\\\dfrac(?=\s*\()/g,'\\\\dfrac')
+                    .replace(/\\\\tfrac(?=\s*\()/g,'\\\\tfrac')
+                    .replace(/\\\\sqrt\s*\[\s*(\d+)\s*\]/g,'\\\\sqrt[$1]');
+}
+
 function inlineMarkdown(text){
   text=normalizeMath(text);
   const math=[];
@@ -737,6 +945,12 @@ function inlineMarkdown(text){
   protect(/\$\$([\s\S]*?)\$\$/g,'display');
   protect(/\\\(([\s\S]*?)\\\)/g,'inline');
   protect(/(?<!\$)\$([^$\n]+)\$(?!\$)/g,'inline');
+  // A few clipboard variants double-escape TeX commands inside prose. Repair
+  // exactly two slashes before a known command; do not consume a triple-slash
+  // matrix row break followed by a command.
+  text=text.replace(/(?<!\\)\\\\(?=(?:lim|frac|dfrac|tfrac|sqrt|sin|cos|tan|cot|sec|csc|sinh|cosh|tanh|ln|log|exp|operatorname|mathrm|mathbf|mathit|mathbb|text|overline|underline|partial|nabla|infty|pi|alpha|beta|gamma|delta|Delta|theta|lambda|mu|nu|rho|sigma|phi|omega|sum|prod|int|oint|cdot|times|div|pm|mp|leq|geq|neq|approx|equiv|propto|to|Rightarrow|Leftrightarrow|in|notin|subset|subseteq|cup|cap)(?![A-Za-z]))/g,'\\');
+  text=wrapBareTexExpressions(text);
+  protect(/\\\(([\s\S]*?)\\\)/g,'inline');
 
   const answerBlanks=[];
   text=text.replace(/(?:\\_){5,}|_{5,}/g, match=>{ const id=answerBlanks.length; answerBlanks.push(match); return `@@BLANK${id}@@`; });
@@ -819,19 +1033,48 @@ function splitMarkdownTableCells(row){
 }
 
 function tableAt(lines,i){
-  if(i+1>=lines.length || !lines[i].includes('|')) return null;
-  if(!/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(lines[i+1])) return null;
-  const split=splitMarkdownTableCells;
-  const h=split(lines[i]);
-  let out='<table><thead><tr>'+h.map(x=>`<th>${inlineMarkdown(x)}</th>`).join('')+'</tr></thead><tbody>';
-  let j=i+2;
-  while(j<lines.length && lines[j].includes('|') && lines[j].trim()){
-    const c=split(lines[j]);
-    out+='<tr>'+h.map((_,k)=>`<td>${inlineMarkdown(c[k]||'')}</td>`).join('')+'</tr>';
-    j++;
+  if(i+1>=lines.length) return null;
+  const headerLine=String(lines[i]||'');
+  const separator=String(lines[i+1]||'');
+  const isPipeTable=headerLine.includes('|') &&
+    /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(separator);
+  const isTabTable=headerLine.includes('\t') &&
+    separator.split('\t').length>=2 &&
+    separator.split('\t').every(x=>/^\s*:?-{3,}:?\s*$/.test(x));
+  if(!isPipeTable && !isTabTable) return null;
+
+  const split=isPipeTable ? splitMarkdownTableCells : (row)=>String(row).split('\t').map(x=>x.trim());
+  const headers=split(headerLine);
+  if(headers.length<2) return null;
+
+  const renderCell=(raw)=>{
+    const value=String(raw ?? '').trim();
+    if(!value) return '&nbsp;';
+    const rendered=inlineMarkdown(value);
+    // Never silently erase a non-empty source cell.
+    return rendered && rendered.replace(/<[^>]*>/g,'').trim() ? rendered : escapeHtml(value);
+  };
+
+  let out='<table class="converted-markdown-table"><thead><tr>'+
+    headers.map(x=>`<th>${renderCell(x)}</th>`).join('')+
+    '</tr></thead><tbody>';
+  let j=i+2, rowCount=0;
+  while(j<lines.length && String(lines[j]).trim()){
+    const row=String(lines[j]);
+    if(isPipeTable ? !row.includes('|') : !row.includes('\t')) break;
+    let cells=split(row);
+
+    // Some clipboard serializers omit an empty first cell or collapse repeated
+    // separators. Keep all original content and align conservatively.
+    if(cells.length>headers.length){
+      cells=cells.slice(0,headers.length-1).concat([cells.slice(headers.length-1).join(' | ')]);
+    }
+    while(cells.length<headers.length) cells.push('');
+    out+='<tr>'+headers.map((_,k)=>`<td>${renderCell(cells[k])}</td>`).join('')+'</tr>';
+    rowCount++; j++;
   }
   out+='</tbody></table>';
-  return {html:out,next:j};
+  return rowCount ? {html:out,next:j} : null;
 }
 
 function normalizeDiagnosticQuestionNumbers(source){
@@ -972,6 +1215,9 @@ function replaceLocalImageMarkers(html){
 function convertMarkdown(){
   try {
   let source=decodeCopiedEntities(md.value).replace(/^(\s*\d+)\\\.(?=\s)/gm,'$1.');
+  source=protectUnclosedMathDelimiters(source);
+  // Strip single trailing clipboard continuation slashes from prose lines; keep TeX row breaks.
+  source=source.replace(/(?<!\\)\\[ \t]*(?=\r?\n|$)/g,'');
   source=normalizeBrokenDisplayBlocks(source);
   plainIOSCopyMode=isIOSPlainTextCopy(source);
   if(plainIOSCopyMode) source=restoreIOSPlainText(source);
@@ -1211,6 +1457,113 @@ function applyPaperToPages(){
   });
 }
 
+
+
+
+function copyRawSource(){
+  const area=document.getElementById('markdownInput') || document.querySelector('textarea');
+  const value=area ? area.value : '';
+  if(!value){setStatus('No source text to copy.',true);return;}
+  const fallback=()=>{area.focus();area.select();document.execCommand('copy');setStatus('Raw source selected/copied.');};
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(value).then(()=>setStatus('Raw Markdown source copied.')).catch(fallback);
+  }else fallback();
+}
+
+async function pasteFromClipboard(){
+  try{
+    if(!navigator.clipboard || typeof navigator.clipboard.readText!=='function'){
+      md.focus();
+      setStatus('Clipboard reading is unavailable here. Tap the text area and use Paste from the keyboard menu.',false);
+      return;
+    }
+    const text=await navigator.clipboard.readText();
+    if(!text){
+      setStatus('Clipboard is empty or contains no text.',false);
+      return;
+    }
+    const start=md.selectionStart ?? md.value.length;
+    const end=md.selectionEnd ?? start;
+    md.setRangeText(text,start,end,'end');
+    md.focus();
+    md.dispatchEvent(new Event('input',{bubbles:true}));
+    setStatus('Pasted clipboard text. Converting...');
+  }catch(error){
+    md.focus();
+    setStatus('Clipboard access was blocked. Tap the text area and use Paste from the keyboard menu.',false);
+  }
+}
+
+function changePreviewZoom(delta){
+  previewZoom=Math.max(.6,Math.min(1.8,Math.round((previewZoom+delta)*100)/100));
+  updatePreviewZoom();
+}
+function resetPreviewZoom(){
+  previewZoom=1;
+  updatePreviewZoom();
+}
+function updatePreviewZoom(){
+  const label=document.getElementById('zoomLevel');
+  if(label) label.textContent=previewZoom===1?'Fit':Math.round(previewZoom*100)+'%';
+  requestAnimationFrame(()=>fitPreviewPages());
+}
+
+function toggleReadMode(){
+  document.body.classList.toggle('read-mode');
+  const active=document.body.classList.contains('read-mode');
+  const button=document.getElementById('readModeButton');
+  if(button) button.textContent=active?'Exit Read Mode':'Read Mode';
+  // Reading mode starts with the entire paper fitted to the wider preview.
+  if(active) previewZoom=1;
+  updatePreviewZoom();
+}
+
+function fitPreviewPages(){
+  if(!preview) return;
+  const wrap=preview.parentElement;
+  const available=Math.max(160,wrap.clientWidth-28);
+  const pages=Array.from(preview.querySelectorAll('.page'));
+  let widest=available;
+
+  for(const page of pages){
+    const frame=page.parentElement?.classList.contains('page-frame')?page.parentElement:null;
+    if(!frame) continue;
+    page.style.position='absolute';
+    page.style.left='0';
+    page.style.top='0';
+    page.style.margin='0';
+    page.style.transform='none';
+    page.style.transformOrigin='top left';
+
+    const paperWidth=page.offsetWidth,paperHeight=page.offsetHeight;
+    if(!paperWidth||!paperHeight) continue;
+    const fitScale=Math.min(1,available/paperWidth);
+    const scale=fitScale*previewZoom;
+    const visualWidth=paperWidth*scale,visualHeight=paperHeight*scale;
+
+    page.style.transform=`scale(${scale})`;
+    frame.style.position='relative';
+    frame.style.display='block';
+    frame.style.flex='0 0 auto';
+    frame.style.width=visualWidth+'px';
+    frame.style.height=visualHeight+'px';
+    frame.style.margin='0 auto 14px auto';
+    frame.style.overflow='visible';
+    widest=Math.max(widest,visualWidth);
+  }
+
+  const canvasWidth=Math.max(available,widest);
+  preview.style.width=canvasWidth+'px';
+  preview.style.minWidth=canvasWidth+'px';
+  preview.style.maxWidth='none';
+  preview.style.marginLeft='auto';
+  preview.style.marginRight='auto';
+  preview.style.alignItems='center';
+
+  const zoomed=widest>available+1;
+  wrap.style.overflowX=zoomed?'auto':'hidden';
+  requestAnimationFrame(()=>{wrap.scrollLeft=zoomed?Math.max(0,(canvasWidth-wrap.clientWidth)/2):0;});
+}
 function paginatePreview(){
   if(!renderedHTML) return;
 
@@ -1219,8 +1572,18 @@ function paginatePreview(){
   staging.style.position='fixed';
   staging.style.left='-100000px';
   staging.style.top='0';
-  staging.style.width=getPaper().w;
-  staging.style.height='auto';
+  const paper=getPaper();
+  const pagePaddingX=paper.w.includes('in') ? 0.7 : 0.7;
+  const pagePaddingY=paper.h.includes('in') ? 0.65 : 0.65;
+  staging.style.width=paper.w;
+  staging.style.height=paper.h;
+  staging.style.padding=`${pagePaddingY}in ${pagePaddingX}in`;
+  staging.style.boxSizing='border-box';
+  staging.style.display='block';
+  staging.style.overflow='hidden';
+  staging.style.fontFamily='Arial,Helvetica,sans-serif';
+  staging.style.fontSize=currentTextSize+'pt';
+  staging.style.lineHeight=String(currentSpacing);
   staging.style.visibility='hidden';
   staging.style.pointerEvents='none';
   document.body.appendChild(staging);
@@ -1240,9 +1603,12 @@ function paginatePreview(){
     page.style.height=getPaper().h;
     page.style.setProperty('--body-size', currentTextSize + 'pt');
     page.style.setProperty('--line-spacing', currentSpacing);
+    const frame=document.createElement('div');
+    frame.className='page-frame';
+    frame.appendChild(page);
     column=null;
     colIndex=0;
-    preview.appendChild(page);
+    preview.appendChild(frame);
   };
 
   const newColumn=()=>{
@@ -1278,6 +1644,7 @@ function paginatePreview(){
   applyPaperToPages();
   applyTypographyToPages();
   staging.remove();
+  requestAnimationFrame(()=>{fitPreviewPages();});
 }
 
 function setColumns(n){
@@ -1296,7 +1663,7 @@ function printPDF(){
   const paper=getPaper();
   let style=document.getElementById('dynamicPrintStyle');
   if(!style){ style=document.createElement('style'); style.id='dynamicPrintStyle'; document.head.appendChild(style); }
-  style.textContent=`@media print{ @page{size:${paper.w} ${paper.h}; margin:0;} :root{--print-w:${paper.w};--print-h:${paper.h};} }`;
+  style.textContent=`@media print{ @page{size:${paper.w} ${paper.h}; margin:0;} :root{--print-w:${paper.w};--print-h:${paper.h};} html,body{margin:0!important;padding:0!important;} }`;
   document.documentElement.style.setProperty('--print-w',paper.w);
   document.documentElement.style.setProperty('--print-h',paper.h);
   window.print();
@@ -1354,7 +1721,12 @@ async function copyForWord(){
       root.appendChild(el);
     }
   }
-  const styles=`<meta charset="utf-8"><style>body{font-family:Arial,sans-serif;color:#202124;font-size:${currentTextSize}pt;line-height:${currentSpacing}}table{width:100%;max-width:100%;table-layout:auto;border-collapse:collapse}th,td{border:1px solid #aeb4ba;padding:4pt 5pt;vertical-align:top;white-space:normal;overflow-wrap:break-word}p{orphans:2;widows:2}img{max-width:100%;height:auto}</style>`;
+  const styles=`<meta charset="utf-8"><style>body{font-family:Arial,sans-serif;color:#202124;font-size:${currentTextSize}pt;line-height:${currentSpacing}}table{width:100%;max-width:100%;table-layout:auto;border-collapse:collapse}th,td{border:1px solid #aeb4ba;padding:4pt 5pt;vertical-align:top;white-space:normal;overflow-wrap:break-word}p{orphans:2;widows:2}img{max-width:100%;height:auto}
+/* Converter compatibility improvements v59 */
+.converted-markdown-table{width:100%;border-collapse:collapse;table-layout:auto;max-width:100%}
+.converted-markdown-table th,.converted-markdown-table td{overflow-wrap:anywhere;vertical-align:top}
+.raw-math-fallback{font-family:Cambria Math,serif;white-space:pre-wrap}
+</style>`;
   const html='<!DOCTYPE html><html><head>'+styles+'</head><body>'+root.innerHTML+'</body></html>';
   const plain=root.innerText;
   let ok=false;
@@ -1747,6 +2119,9 @@ md.addEventListener('input',()=>{
   clearTimeout(debounceTimer);
   debounceTimer=setTimeout(convertMarkdown,300);
 });
+window.addEventListener('resize',()=>requestAnimationFrame(fitPreviewPages));
+window.addEventListener('orientationchange',()=>setTimeout(fitPreviewPages,180));
+
 function startConverter(){
   installImageUploadHandlers();
   convertMarkdown();
