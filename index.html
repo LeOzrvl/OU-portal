@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI Markdown → Word Converter v62</title>
+<title>AI Markdown → Word Converter v63</title>
 
 <!-- MathJax renders LaTeX equations in the preview. -->
 <script>
@@ -173,7 +173,7 @@ textarea{
 
 <body>
 <div class="topbar">
-  <strong>AI Markdown → Word v62</strong>
+  <strong>AI Markdown → Word v63</strong>
   <button onclick="pasteFromClipboard()" class="secondary">Paste from Clipboard</button>
   <button onclick="convertMarkdown()">Convert</button>
   <button class="green" onclick="downloadWord()">Download Word</button>
@@ -1366,6 +1366,48 @@ function replaceLocalImageMarkers(html){
   });
 }
 
+
+function renderRawHtmlTable(raw){
+  // Support literal HTML tables commonly pasted from Markdown documents.
+  // Only table structure and basic inline formatting are retained; scripts,
+  // styles, event handlers, and arbitrary attributes are discarded.
+  const doc=new DOMParser().parseFromString(String(raw),'text/html');
+  const table=doc.body.querySelector('table');
+  if(!table) return '';
+  const allowed=new Set(['THEAD','TBODY','TFOOT','TR','TH','TD','BR','STRONG','B','EM','I','U','CODE','P','SPAN']);
+  const renderNode=(node)=>{
+    if(node.nodeType===Node.TEXT_NODE) return inlineMarkdown(node.nodeValue || '');
+    if(node.nodeType!==Node.ELEMENT_NODE) return '';
+    const tag=node.tagName;
+    if(tag==='BR') return '<br>';
+    if(!allowed.has(tag)) return Array.from(node.childNodes).map(renderNode).join('');
+    const inner=Array.from(node.childNodes).map(renderNode).join('');
+    if(tag==='P') return inner+'<br>';
+    const outTag=({B:'strong',I:'em'})[tag] || tag.toLowerCase();
+    return `<${outTag}>${inner}</${outTag}>`;
+  };
+  const sections=[];
+  for(const child of Array.from(table.children)){
+    if(['THEAD','TBODY','TFOOT'].includes(child.tagName)){
+      const rows=Array.from(child.children).filter(x=>x.tagName==='TR').map(row=>{
+        const cells=Array.from(row.children).filter(c=>c.tagName==='TH'||c.tagName==='TD');
+        return '<tr>'+cells.map(cell=>{
+          const tag=cell.tagName==='TH'?'th':'td';
+          return `<${tag}>${Array.from(cell.childNodes).map(renderNode).join('') || '&nbsp;'}</${tag}>`;
+        }).join('')+'</tr>';
+      }).join('');
+      sections.push(`<${child.tagName.toLowerCase()}>${rows}</${child.tagName.toLowerCase()}>`);
+    } else if(child.tagName==='TR'){
+      const cells=Array.from(child.children).filter(c=>c.tagName==='TH'||c.tagName==='TD');
+      sections.push('<tbody><tr>'+cells.map(cell=>{
+        const tag=cell.tagName==='TH'?'th':'td';
+        return `<${tag}>${Array.from(cell.childNodes).map(renderNode).join('') || '&nbsp;'}</${tag}>`;
+      }).join('')+'</tr></tbody>');
+    }
+  }
+  return `<table class="converted-markdown-table raw-html-table">${sections.join('')}</table>`;
+}
+
 function convertMarkdown(){
   try {
   let source=decodeCopiedEntities(md.value).replace(/^(\s*\d+)\\\.(?=\s)/gm,'$1.');
@@ -1485,6 +1527,18 @@ function convertMarkdown(){
       while(i<lines.length && normalizeMath(lines[i]).trim()!==close){parts.push(normalizeMath(lines[i]));i++;}
       if(i<lines.length)i++;
       html+=`<div class="math-display">\\[${escapeHtml(parts.join('\n'))}\\]</div>`;
+      continue;
+    }
+
+    // Capture literal HTML table blocks (including multiline <tr>/<td> markup)
+    // before paragraph escaping. This supports ChatGPT/Word-style exam layouts.
+    if(/^\s*<table\b/i.test(line)){
+      const parts=[line]; i++;
+      while(i<lines.length && !/<\/table\s*>/i.test(parts.join('\n')) && parts.length<500){
+        parts.push(lines[i]); i++;
+      }
+      const tableHtml=renderRawHtmlTable(parts.join('\n'));
+      html+=tableHtml || `<pre>${escapeHtml(parts.join('\n'))}</pre>`;
       continue;
     }
 
